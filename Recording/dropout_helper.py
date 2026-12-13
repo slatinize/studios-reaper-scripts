@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# @noindex
 """dropout_helper.py -- Ultra-light background dropout detector for StudiOS Dropout Monitor.
 
 Launched by REAPER with low scheduling priority (`nice -n 19`) ONLY while recording.
