@@ -1,2 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="StudiOS REAPER Scripts"/>
+<index version="1" name="StudiOS REAPER Scripts" commit="8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282">
+  <category name="FX">
+    <reapack name="StudiOS_FX_Linker.lua" type="script" desc="StudiOS FX Linker">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 StudiOS FX Linker \u8212- link a master track's FX to one or more follower tracks, organised into independent groups, each with its own mode (Mirror / Keep FX / Knobs Only), pause state, and live automation sync. Designed for StudiOS.\par}
+}
+]]></description>
+        <link rel="website">https://studios.audio</link>
+      </metadata>
+      <version name="2.2" author="Ruslan Slatin" time="2026-12-13T07:48:54Z">
+        <changelog><![CDATA[v2.2 - Renamed to StudiOS FX Linker; restored Knobs Only mode with smart 3-way auto-detection
+       + smart Auto (FX automation envelope sync auto-ON for clean Mirror groups)
+       + updated hoverable info tooltip.
+v2.1 - Smart auto-mode + StudiOS orange-outlined CTA
+v2.0 - StudiOS UI redesign + UI/UX Pro Max polish]]></changelog>
+        <source main="main">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/FX/StudiOS_FX_Linker.lua</source>
+        <source main="main" file="StudiOS_FX_Linker_Autostart.lua">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/FX/StudiOS_FX_Linker_Autostart.lua</source>
+        <source file="StudiOS_FX_Linker_Engine.lua">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/FX/StudiOS_FX_Linker_Engine.lua</source>
+        <source file="studios-logo.png">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/FX/studios-logo.png</source>
+        <source file="StudiOS_FX_Linker_Manual.pdf">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/FX/StudiOS_FX_Linker_Manual.pdf</source>
+      </version>
+    </reapack>
+  </category>
+  <category name="Recording">
+    <reapack name="StudiOS_Dropout_Monitor.lua" type="script" desc="StudiOS Dropout Monitor">
+      <metadata>
+        <description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}{\f1 \fmodern Courier;}}
+{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}
+\widowctrl\hyphauto
+
+{\pard \ql \f0 \sa180 \li0 \fi0 Watches for audio dropouts and REAPER xruns while recording with zero JSFX overhead.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Idle: ~0% CPU, completely hidden.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab Recording: spawns a low-priority background file watcher + reads REAPER's xrun counter, drops markers at each hit, and shows a compact StudiOS status pop-up.\par}
+{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab After recording: runs a full-file check. Closes automatically if 0 dropouts; stays open for quick -1s preview, Erase, or per-project Ignore if any were found.\sa180\par}
+}
+]]></description>
+        <link rel="website">https://studios.audio</link>
+      </metadata>
+      <version name="1.0" author="Ruslan Slatin (StudiOS)" time="2026-12-13T07:48:54Z">
+        <changelog><![CDATA[v1.0 - Initial StudiOS release: zero-JSFX live dropout and xrun monitor with -1s preview, Erase, and per-project Ignore.]]></changelog>
+        <source main="main">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/Recording/StudiOS_Dropout_Monitor.lua</source>
+        <source file="dropout_helper.py">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/Recording/dropout_helper.py</source>
+        <source file="studios-logo.png">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/Recording/studios-logo.png</source>
+        <source file="StudiOS_Dropout_Monitor_Manual.pdf">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/Recording/StudiOS_Dropout_Monitor_Manual.pdf</source>
+      </version>
+    </reapack>
+  </category>
+</index>
