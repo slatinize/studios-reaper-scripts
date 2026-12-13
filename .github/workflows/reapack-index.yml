@@ -31,7 +31,7 @@ jobs:
         run: |
           git config user.name "StudiOS Bot"
           git config user.email "bot@studios.audio"
-          reapack-index --name "StudiOS REAPER Scripts" --commit --no-warnings
+          reapack-index --name "StudiOS REAPER Scripts" --commit
 
       - name: Push updated index.xml
         run: git push
