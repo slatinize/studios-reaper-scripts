@@ -1,0 +1,37 @@
+name: Update ReaPack index
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'index.xml'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  reapack-index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - name: Install reapack-index
+        run: gem install reapack-index
+
+      - name: Rebuild index.xml
+        run: |
+          git config user.name "StudiOS Bot"
+          git config user.email "bot@studios.audio"
+          reapack-index --name "StudiOS REAPER Scripts" --commit --no-warnings
+
+      - name: Push updated index.xml
+        run: git push
