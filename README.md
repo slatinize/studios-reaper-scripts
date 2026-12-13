@@ -33,6 +33,10 @@ Group-based FX chain, knob, and automation linking for REAPER. Link one Master t
   <img src="assets/fx-linker-demo.gif" alt="StudiOS FX Linker live Pro-Q 4 sync demo" width="100%">
 </p>
 
+<p align="center">
+  <img src="assets/fx-linker-cla76-demo.gif" alt="StudiOS FX Linker synced CLA-76 compressors demo" width="100%">
+</p>
+
 ### Highlights
 - **Smart Auto-Mode on Link:** Inspects existing FX before linking so follower plugins are never wiped by surprise.
 - **3 Independent Per-Group Modes:**
