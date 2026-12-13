@@ -50,8 +50,45 @@ def _db(x):
     return 20.0 * np.log10(np.maximum(x, 1e-12))
 
 
-def _is_buffer_len(ms, max_n=4):
-    return any(n * 5.333 - 0.95 <= ms <= n * 5.333 + 0.05 for n in range(1, max_n + 1))
+def _is_buffer_len(ms, sr, bsize=0, max_n=4):
+    if bsize and bsize > 0 and sr > 0:
+        unit = (bsize / float(sr)) * 1000.0
+        return any(n * unit - 0.95 <= ms <= n * unit + 0.15 for n in range(1, max_n + 1))
+    # Fallback when device block size is unknown: test common power-of-2 buffers at sr
+    for bs in (128, 256, 512, 1024):
+        unit = (bs / float(sr)) * 1000.0
+        if any(n * unit - 0.95 <= ms <= n * unit + 0.15 for n in range(1, max_n + 1)):
+            return True
+    return False
+
+
+def find_digital_zeros(x, sr, min_ms=1.5, max_ms=120.0):
+    """Detect pure-digital flat silence dropouts (surrounded by audible audio > -50 dBFS)."""
+    import numpy as np
+    peak = np.max(np.abs(x), axis=1)
+    is_zero = peak < 1e-6
+    if not np.any(is_zero):
+        return []
+    padded = np.r_[False, is_zero, False]
+    starts = np.where(padded[1:] & ~padded[:-1])[0]
+    ends = np.where(~padded[1:] & padded[:-1])[0]
+    min_s = int(round(sr * min_ms / 1000.0))
+    max_s = int(round(sr * max_ms / 1000.0))
+    win = int(round(sr * 0.015))
+    out = []
+    n = len(peak)
+    for a, b in zip(starts, ends):
+        ln = b - a
+        if ln < min_s or ln > max_s or a < win or b + win >= n:
+            continue
+        pre_db = float(_db(peak[a - win : a].max()))
+        post_db = float(_db(peak[b : b + win].max()))
+        if pre_db > -50.0 and post_db > -50.0:
+            out.append({
+                "t": a / sr, "t1": b / sr, "len_ms": (ln / sr) * 1000.0,
+                "fall": min(pre_db, post_db) + 120.0, "sure": True, "digital": True,
+            })
+    return out
 
 
 def treble_env(x, sr, ms):
@@ -148,13 +185,20 @@ def in_the_beat(x, sr, g, cache):
     return 0.0
 
 
-def find_gaps_full(x, sr):
-    """Full-file dropout scan run once after recording stops."""
+def find_gaps_full(x, sr, bsize=0):
+    """Full-file dropout scan (digital zero-runs + analog treble gaps) run once after stop."""
     cache = {}
     ev = []
+    # 1. Pure-digital silence dropouts
+    for z in find_digital_zeros(x, sr):
+        ev.append({
+            "t": z["t"], "t1": z["t1"], "len_ms": z["len_ms"],
+            "fall": z["fall"], "sure": True, "n": 1,
+        })
+    # 2. Analog-chain treble-gap dropouts
     G = [g for g in treble_gaps(x, sr) if g["ch"] == "L+R"]
     for g in G:
-        b = _is_buffer_len(g["len_ms"], max_n=3) and g["floor"] <= GAP_FLOOR
+        b = _is_buffer_len(g["len_ms"], sr, bsize, max_n=3) and g["floor"] <= GAP_FLOOR
         sure = g["fall"] >= GAP_SURE
         if not sure and not (b and g["fall"] >= GAP_BUF):
             continue
@@ -179,16 +223,18 @@ def find_gaps_full(x, sr):
             )
         else:
             ev.append(e)
+    ev.sort(key=lambda item: item["t"])
     return ev
 
 
 class LiveGap:
     """Causal streaming dropout detector for growing WAV recordings."""
 
-    def __init__(self, sr):
+    def __init__(self, sr, bsize=0):
         import numpy as np
         from scipy.signal import butter
         self.sr = sr
+        self.bsize = bsize
         self.buf = np.zeros((0, 2))
         self.n = 0
         self.done = -1.0
@@ -246,6 +292,14 @@ class LiveGap:
         self._past(x)
         start = now - len(self.buf) / self.sr
         out = []
+        # 1. Pure-digital silence dropouts
+        for z in find_digital_zeros(self.buf, self.sr) if len(self.buf) > 0.05 * self.sr else []:
+            z = dict(z, t=z["t"] + start, t1=z["t1"] + start)
+            if z["t1"] > now - TAIL or z["t"] <= self.done:
+                continue
+            self.done = z["t1"]
+            out.append(dict(z, buf=True, alike=0.0, found=now))
+        # 2. Analog-chain treble-gap dropouts
         gaps = treble_gaps(self.buf, self.sr) if len(self.buf) > 0.05 * self.sr else []
         for g in gaps:
             if g["ch"] != "L+R":
@@ -256,8 +310,9 @@ class LiveGap:
             if start > 0 and g["t"] < start + 0.07:
                 continue
             self.done = g["t1"]
-            sure = g["fall"] >= GAP_SURE and g["len_ms"] <= LONGEST_LIVE
-            b = _is_buffer_len(g["len_ms"], max_n=4) and g["floor"] <= GAP_FLOOR
+            max_live = max(LONGEST_LIVE, (self.bsize / float(self.sr) * 1000.0 * 4.0) if self.bsize > 0 else LONGEST_LIVE)
+            sure = g["fall"] >= GAP_SURE and g["len_ms"] <= max_live
+            b = _is_buffer_len(g["len_ms"], self.sr, self.bsize, max_n=4) and g["floor"] <= GAP_FLOOR
             ok = sure or (b and g["fall"] >= GAP_BUF)
             alike = self._alike(g) if ok else 0.0
             self.seen.append(g)
@@ -303,11 +358,11 @@ def decode_pcm(raw, ch, bits, is_float):
     return x.reshape(-1, ch)
 
 
-def find_newest_wav(rec_dir, since_time, prefer_analog=True):
+def find_newest_wav(rec_dir, since_time):
+    """Find the most recently modified WAV file created since recording started (any track name)."""
     if not rec_dir or not os.path.isdir(rec_dir):
         return None
-    analog_best = None
-    any_best = None
+    best = None
     try:
         with os.scandir(rec_dir) as it:
             for entry in it:
@@ -321,16 +376,11 @@ def find_newest_wav(rec_dir, since_time, prefer_analog=True):
                 if st.st_mtime < since_time - 2.0:
                     continue
                 cand = (st.st_mtime, entry.path)
-                if "ANALOG" in name.upper():
-                    if analog_best is None or cand[0] > analog_best[0]:
-                        analog_best = cand
-                if any_best is None or cand[0] > any_best[0]:
-                    any_best = cand
+                if best is None or cand[0] > best[0]:
+                    best = cand
     except OSError:
         return None
-    if prefer_analog and analog_best is not None:
-        return analog_best[1]
-    return any_best[1] if any_best is not None else None
+    return best[1] if best is not None else None
 
 
 class Emitter:
@@ -359,7 +409,7 @@ def read_stop_file(stop_file):
         return ""
 
 
-def run_final_scan(wav_path, emit):
+def run_final_scan(wav_path, emit, bsize=0):
     if not wav_path or not os.path.isfile(wav_path):
         return
     try:
@@ -372,7 +422,7 @@ def run_final_scan(wav_path, emit):
             x = np.repeat(x, 2, axis=1)
         x = x[:, :2]
         dur = len(x) / sr
-        for g in find_gaps_full(x, sr):
+        for g in find_gaps_full(x, sr, bsize=bsize):
             if g["t"] < HEAD or g["t1"] > dur - 0.35:
                 continue
             sev = "red" if g.get("sure") else "yellow"
@@ -392,6 +442,7 @@ def main():
     ap.add_argument("--stop-file", required=True)
     ap.add_argument("--pid-file", default="")
     ap.add_argument("--since", type=float, default=0.0)
+    ap.add_argument("--bsize", type=int, default=0)
     ap.add_argument("--final-scan", action="store_true")
     args = ap.parse_args()
 
@@ -454,13 +505,12 @@ def main():
                 if args.final_scan and final_path:
                     emit("STATUS", "final-scan")
                     time.sleep(0.25)
-                    run_final_scan(final_path, emit)
+                    run_final_scan(final_path, emit, bsize=args.bsize)
                 emit("FINAL_DONE", os.path.basename(final_path or ""))
                 break
 
             if wav_path is None:
-                prefer_analog = (time.time() - start_search) < 2.5
-                wav_path = find_newest_wav(args.rec_dir, since, prefer_analog=prefer_analog)
+                wav_path = find_newest_wav(args.rec_dir, since)
                 if wav_path is None:
                     time.sleep(0.3)
                     continue
@@ -483,7 +533,7 @@ def main():
                 ch, sr, bits, is_float, off = hdr
                 fr = ch * (bits // 8)
                 pos = off
-                live = LiveGap(sr)
+                live = LiveGap(sr, bsize=args.bsize)
                 emit("STATUS", f"file:{os.path.basename(wav_path)}")
 
             try:

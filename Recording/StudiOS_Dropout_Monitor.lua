@@ -1,7 +1,8 @@
 -- @description StudiOS Dropout Monitor
 -- @author Ruslan Slatin (StudiOS)
--- @version 1.0
+-- @version 1.1
 -- @changelog
+--   v1.1 - Universal setup support: works with any track name, any sample rate/buffer size (reads REAPER's live BSIZE), detects both digital-silence and analog treble-gap dropouts, and supports Windows/macOS/Linux.
 --   v1.0 - Initial StudiOS release: zero-JSFX live dropout and xrun monitor with -1s preview, Erase, and per-project Ignore.
 -- @provides
 --   [main] .
@@ -263,6 +264,24 @@ local function add_or_merge_hit(pos, file_t, sev, source, detail)
   reaper.UpdateTimeline()
 end
 
+local IS_WIN = reaper.GetOS():match("^Win") ~= nil
+
+local function temp_dir()
+  local d = os.getenv("TMPDIR") or os.getenv("TEMP") or os.getenv("TMP") or "/tmp"
+  return d:gsub("[/\\]+$", "")
+end
+
+local function get_device_bsize()
+  if reaper.GetAudioDeviceInfo then
+    local ok, val = reaper.GetAudioDeviceInfo("BSIZE")
+    if ok then
+      local n = tonumber(val)
+      if n and n > 0 then return math.floor(n) end
+    end
+  end
+  return 0
+end
+
 local function kill_helper()
   if pid_path then
     local f = io.open(pid_path, "r")
@@ -270,7 +289,11 @@ local function kill_helper()
       local pid = tonumber(f:read("*a") or "")
       f:close()
       if pid and pid > 1 then
-        os.execute("kill " .. tostring(pid) .. " >/dev/null 2>&1 &")
+        if IS_WIN then
+          os.execute('taskkill /PID ' .. tostring(pid) .. ' /F >NUL 2>&1')
+        else
+          os.execute("kill " .. tostring(pid) .. " >/dev/null 2>&1 &")
+        end
       end
     end
   end
@@ -294,10 +317,12 @@ local function start_helper()
   kill_helper()
   cleanup_temp_files()
 
+  local tdir = temp_dir()
+  local sep  = IS_WIN and "\\" or "/"
   session_id = tostring(os.time()) .. "_" .. tostring(math.random(1000, 9999))
-  log_path   = "/tmp/slatin_dropout_" .. session_id .. ".log"
-  stop_path  = "/tmp/slatin_dropout_" .. session_id .. ".stop"
-  pid_path   = "/tmp/slatin_dropout_" .. session_id .. ".pid"
+  log_path   = tdir .. sep .. "studios_dropout_" .. session_id .. ".log"
+  stop_path  = tdir .. sep .. "studios_dropout_" .. session_id .. ".stop"
+  pid_path   = tdir .. sep .. "studios_dropout_" .. session_id .. ".pid"
   log_offset = 0
 
   -- Create empty log file
@@ -305,24 +330,33 @@ local function start_helper()
   if f then f:close() end
 
   local rec_dir = get_recording_dir()
+  local bsize = get_device_bsize()
   local final_flag = RUN_FINAL_SCAN and " --final-scan" or ""
-  local cmd = string.format(
-    "nice -n 19 %s %s --rec-dir %s --out %s --stop-file %s --pid-file %s --since %d%s </dev/null >/dev/null 2>&1 &",
-    shell_quote(PYTHON_BIN),
-    shell_quote(HELPER_PY),
-    shell_quote(rec_dir),
-    shell_quote(log_path),
-    shell_quote(stop_path),
-    shell_quote(pid_path),
-    os.time(),
-    final_flag
-  )
+  local cmd
+  if IS_WIN then
+    cmd = string.format(
+      'start "" /b /low "%s" "%s" --rec-dir "%s" --out "%s" --stop-file "%s" --pid-file "%s" --since %d --bsize %d%s',
+      PYTHON_BIN, HELPER_PY, rec_dir, log_path, stop_path, pid_path, os.time(), bsize, final_flag
+    )
+  else
+    cmd = string.format(
+      "nice -n 19 %s %s --rec-dir %s --out %s --stop-file %s --pid-file %s --since %d --bsize %d%s </dev/null >/dev/null 2>&1 &",
+      shell_quote(PYTHON_BIN),
+      shell_quote(HELPER_PY),
+      shell_quote(rec_dir),
+      shell_quote(log_path),
+      shell_quote(stop_path),
+      shell_quote(pid_path),
+      os.time(),
+      bsize,
+      final_flag
+    )
+  end
   os.execute(cmd)
 end
 
 local function find_last_recorded_item()
   -- REAPER automatically selects the item(s) it just recorded
-  local best_path, best_origin = nil, nil
   local n = reaper.CountSelectedMediaItems(0)
   for i = 0, n - 1 do
     local it = reaper.GetSelectedMediaItem(0, i)
@@ -333,17 +367,11 @@ local function find_last_recorded_item()
       if path ~= "" then
         local it_pos  = reaper.GetMediaItemInfo_Value(it, "D_POSITION")
         local it_offs = reaper.GetMediaItemTakeInfo_Value(tk, "D_STARTOFFS")
-        local origin  = it_pos - it_offs
-        if path:upper():find("ANALOG", 1, true) then
-          return path, origin
-        end
-        if not best_path then
-          best_path, best_origin = path, origin
-        end
+        return path, it_pos - it_offs
       end
     end
   end
-  return best_path, best_origin
+  return nil, nil
 end
 
 local function realign_audio_hits(exact_origin)
