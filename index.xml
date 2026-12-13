@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<index version="1" name="StudiOS REAPER Scripts" commit="8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282">
+<index version="1" name="StudiOS REAPER Scripts" commit="b115df0a4bf550fcc505ce8f601f9e23960c1445">
   <category name="FX">
     <reapack name="StudiOS_FX_Linker.lua" type="script" desc="StudiOS FX Linker">
       <metadata>
@@ -47,6 +47,14 @@ v2.0 - StudiOS UI redesign + UI/UX Pro Max polish]]></changelog>
         <source file="dropout_helper.py">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/Recording/dropout_helper.py</source>
         <source file="studios-logo.png">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/Recording/studios-logo.png</source>
         <source file="StudiOS_Dropout_Monitor_Manual.pdf">https://github.com/slatinize/studios-reaper-scripts/raw/8170d8cf0c56e3fb31dd4ecac20cd5f731eb6282/Recording/StudiOS_Dropout_Monitor_Manual.pdf</source>
+      </version>
+      <version name="1.1" author="Ruslan Slatin (StudiOS)" time="2026-12-13T08:02:38Z">
+        <changelog><![CDATA[v1.1 - Universal setup support: works with any track name, any sample rate/buffer size (reads REAPER's live BSIZE), detects both digital-silence and analog treble-gap dropouts, and supports Windows/macOS/Linux.
+v1.0 - Initial StudiOS release: zero-JSFX live dropout and xrun monitor with -1s preview, Erase, and per-project Ignore.]]></changelog>
+        <source main="main">https://github.com/slatinize/studios-reaper-scripts/raw/b115df0a4bf550fcc505ce8f601f9e23960c1445/Recording/StudiOS_Dropout_Monitor.lua</source>
+        <source file="dropout_helper.py">https://github.com/slatinize/studios-reaper-scripts/raw/b115df0a4bf550fcc505ce8f601f9e23960c1445/Recording/dropout_helper.py</source>
+        <source file="studios-logo.png">https://github.com/slatinize/studios-reaper-scripts/raw/b115df0a4bf550fcc505ce8f601f9e23960c1445/Recording/studios-logo.png</source>
+        <source file="StudiOS_Dropout_Monitor_Manual.pdf">https://github.com/slatinize/studios-reaper-scripts/raw/b115df0a4bf550fcc505ce8f601f9e23960c1445/Recording/StudiOS_Dropout_Monitor_Manual.pdf</source>
       </version>
     </reapack>
   </category>
